@@ -81,12 +81,22 @@ button.st{appearance:none;border:0;background:var(--soft);border-radius:12px;pad
 .inf .ic,.tod .ic{font-size:28px;line-height:1.1;flex:none;width:36px;text-align:center}.inf p,.tod p{margin:3px 0;font-size:15.5px}.inf b,.tod b{font-size:16.5px}
 .fd{color:var(--mute)}.hl{background:var(--soft);border-radius:12px;padding:10px 12px}
 ul.big{padding-left:20px;margin:4px 0}ul.big li{margin:6px 0;font-size:16px}.bar{margin:10px 0}
+
+input[type=date],input[type=time],input[type=text],input[type=number],textarea,select{max-width:100%;min-width:0;box-sizing:border-box}label{min-width:0;max-width:100%}
+#lock{position:fixed;inset:0;z-index:10000;background:var(--bg,#fff);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+#lock.hidden{display:none}#lock img{width:72px;height:72px;border-radius:18px;margin-bottom:10px}
+#lock h2{margin:4px 0 2px}#lock .dots{display:flex;gap:14px;margin:18px 0}#lock .dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--c);display:block}#lock .dots i.f{background:var(--c)}
+#lock .pad{display:grid;grid-template-columns:repeat(3,76px);gap:12px}#lock .pad button{height:76px;border-radius:50%;border:1px solid var(--line,#ddd);background:var(--card,#fff);color:inherit;font:600 26px system-ui,sans-serif}
+#lock .pad button:active{background:var(--soft,#eee)}#lock .err{color:#c0392b;min-height:20px;font-size:14px}#lock .forgot{display:block;width:100%;max-width:320px;min-height:44px;margin-top:18px;background:none;border:0;color:var(--mute,#777);font-size:14px;text-decoration:underline;user-select:none;-webkit-user-select:none;touch-action:none}
+#lock.shake .dots{animation:shk .35s}@keyframes shk{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+body.fs-xl .two,body.fs-l .two:has(input[type=time]){grid-template-columns:1fr}
 </style></head>
 <body>
 <header><button id="back" class="hidden" data-back="" aria-label="Back">‹</button><img src="icon-192.png" alt=""><div style="flex:1"><h1 id="hTitle">Sasha</h1><small id="hSub">Your personal space</small></div></header>
 <main id="view"></main>
 <nav id="nav"></nav>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="lock" class="hidden" aria-modal="true" role="dialog"></div>
 <script>
 /* ===== Content ===== */
 let TIPS=[
@@ -1098,7 +1108,7 @@ const TITLES={more:['Everything','Todo'],times:['Best time to work out','Mejor h
 
 function vMore(){return`<section class="card"><h2>${L('What would you like?','¿Qué necesitas?')}</h2>${tiles(TILES)}</section>`+badgeCard()}
 function vLinks(){return`<section class="card"><h2>🔗 ${L('Useful links','Enlaces útiles')}</h2><p class="help">${L('Trusted websites, apps and helplines. Tap a group to open it.','Webs, apps y teléfonos de confianza. Toca un grupo para abrirlo.')}</p>${LINKS.map(([ic,t,ls])=>`<details class="gd"><summary><span>${ic}</span>${esc(t)}</summary>${ls.map(([n,u])=>`<a class="lk" href="${u}" target="_blank" rel="noopener noreferrer">${esc(n)}<span>${esc(u.replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,''))}</span></a>`).join('')}</details>`).join('')}</section>`}
-function vSettings(){return remCard()+`<section class="card"><h2>⚙️ ${L('Settings','Ajustes')}</h2><label>${L('Your name','Tu nombre')}<input type="text" id="nm" value="${esc(S.name)}"></label>
+function vSettings(){return remCard()+pinCard()+`<section class="card"><h2>⚙️ ${L('Settings','Ajustes')}</h2><label>${L('Your name','Tu nombre')}<input type="text" id="nm" value="${esc(S.name)}"></label>
   <label>Language / Idioma<select id="lang"><option value="en" ${S.lang!=='es'?'selected':''}>English</option><option value="es" ${S.lang==='es'?'selected':''}>Español</option></select></label>
   <p class="sub" style="margin:12px 0 4px"><b>${L('Colours','Colores')}</b></p><div class="seg" style="--n:3">${[['light',L('☀️ Light','☀️ Claro')],['pink',L('🌸 Soft pink','🌸 Rosa suave')],['dark',L('🌙 Dark','🌙 Oscuro')]].map(([k,l])=>`<button class="btn ${(S.theme||'light')===k?'on':''}" data-theme="${k}">${l}</button>`).join('')}</div>
   <p class="sub" style="margin:4px 0 4px"><b>${L('Text size','Tamaño del texto')}</b></p><div class="seg" style="--n:3">${[['n','A'],['l','A+'],['xl','A++']].map(([k,l])=>`<button class="btn ${(S.fs||'n')===k?'on':''}" data-fs="${k}">${l}</button>`).join('')}</div>
@@ -1302,6 +1312,9 @@ function rerender(){const y=scrollY;render();scrollTo(0,y);checkBadges()}
 
 /* ===== Events ===== */
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.act==='pinset'){pinShow('set');return}
+ if(d.act==='pinoff'){pinShow('off');return}
+ if(d.act==='pinlock'){pinShow('unlock');return}
  if(d.tab){if(br)stopBr();goTo(d.tab,'');return}
  if(d.go){const[t,sv]=d.go.split('|');goTo(t,sv);return}
  if(d.back!=null){goTo(prevTab||'home','');return}
@@ -1378,6 +1391,56 @@ function stopBr(){clearInterval(br);br=null;const el=$('bb');if(el){el.textConte
 if(LANG==='es'){Object.keys(ES.GOALS).forEach(k=>{if(GOALS[k]){GOALS[k][1]=ES.GOALS[k][0];GOALS[k][2]=ES.GOALS[k][1]}});Object.assign(FOCUS,ES.FOCUS);SKINCHK.forEach((x,i)=>x[1]=ES.SKINCHK[i]);MF.forEach((m,i)=>m[1]=ES.MF[i]);Object.assign(SLOT,ES.SLOT);MOODS.forEach((m,i)=>m[1]=ES.MOODS[i]);DOW.splice(0,7,...ES.DOW);
  LINKS.forEach((g,i)=>{g[1]=ES.LINKS[i];g[2].forEach(l=>{if(ES.LINKN[l[0]])l[0]=ES.LINKN[l[0]]})});document.documentElement.lang='es'}
 applyTheme();render();
+
+/* ===== Privacy PIN lock ===== */
+const PIN_KEY='sasha-pin';
+const pinGet=()=>{try{return localStorage.getItem(PIN_KEY)||''}catch(e){return''}};
+async function pinHash(p){const t='sasha|'+p;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(const c of t)h=(h*33+c.charCodeAt(0))>>>0;return'h'+h}}
+let PIN={buf:'',mode:'unlock',first:'',hidAt:0};
+function pinCard(){const on=!!pinGet();return`<section class="card"><h2>🔒 ${L('Privacy lock','Bloqueo de privacidad')}</h2><p class="sub">${on?L('The app asks for your 4-digit PIN when you open it, and again after 1 minute away.','La app pide tu PIN de 4 cifras al abrirla, y otra vez tras 1 minuto fuera.'):L('Keep your period, weight and mood private. Set a 4-digit PIN and the app will ask for it when you open it.','Mantén tu regla, peso y ánimo en privado. Pon un PIN de 4 cifras y la app lo pedirá al abrirla.')}</p>${on?`<div class="row"><button class="btn" data-act="pinset">${L('Change PIN','Cambiar PIN')}</button><button class="btn" data-act="pinoff">${L('Turn off','Quitar')}</button></div><button class="btn wide" data-act="pinlock">🔒 ${L('Lock now','Bloquear ahora')}</button>`:`<button class="btn pri wide" data-act="pinset">${L('Set a PIN','Poner un PIN')}</button>`}</section>`}
+function pinShow(mode){PIN.mode=mode;PIN.buf='';PIN.first='';pinDraw();$('lock').classList.remove('hidden');document.body.style.overflow='hidden'}
+function pinHide(){$('lock').classList.add('hidden');document.body.style.overflow=''}
+function pinTitle(){return PIN.mode==='unlock'?L('Enter your PIN','Escribe tu PIN'):PIN.mode==='off'?L('Enter your PIN to turn the lock off','Escribe tu PIN para quitar el bloqueo'):PIN.first?L('Type the same PIN again','Escribe el mismo PIN otra vez'):L('Choose a 4-digit PIN','Elige un PIN de 4 cifras')}
+function pinDraw(err){const k=[1,2,3,4,5,6,7,8,9,'',0,'⌫'];$('lock').innerHTML=`<img src="icon-192.png" alt=""><h2>${pinTitle()}</h2><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<PIN.buf.length?'f':''}"></i>`).join('')}</div><div class="err">${err||''}</div><div class="pad">${k.map(x=>x===''?(PIN.mode==='unlock'?'<span></span>':`<button data-pin="x" style="font-size:15px">${L('Cancel','Cancelar')}</button>`):`<button data-pin="${x}" aria-label="${x==='⌫'?L('Delete','Borrar'):x}">${x}</button>`).join('')}</div>${PIN.mode==='unlock'?`<button class="forgot" id="pinForgot">${L('Forgot PIN? Press and hold here for 10 seconds','¿Olvidaste el PIN? Mantén pulsado aquí 10 segundos')}</button>`:''}`;
+ const f=$('pinForgot');if(f){let t,n;const st=e=>{e.preventDefault();try{f.setPointerCapture(e.pointerId)}catch(x){}let c=10;f.textContent=L('Keep holding… ','Sigue pulsando… ')+c;n=setInterval(()=>{c--;f.textContent=L('Keep holding… ','Sigue pulsando… ')+c},1000);t=setTimeout(()=>{clearInterval(n);try{localStorage.removeItem(PIN_KEY)}catch(x){}pinHide();toast(L('Lock removed – your data is safe. Set a new PIN in Settings.','Bloqueo quitado: tus datos están a salvo. Pon un PIN nuevo en Ajustes.'))},10000)};const en=()=>{clearTimeout(t);clearInterval(n);if($('pinForgot'))f.textContent=L('Forgot PIN? Press and hold here for 10 seconds','¿Olvidaste el PIN? Mantén pulsado aquí 10 segundos')};f.addEventListener('pointerdown',st);['pointerup','pointercancel'].forEach(ev=>f.addEventListener(ev,en))}}
+async function pinKey(k){if(k==='x'){pinHide();return}if(k==='⌫'){PIN.buf=PIN.buf.slice(0,-1);pinDraw();return}if(PIN.buf.length>=4)return;PIN.buf+=k;pinDraw();if(PIN.buf.length<4)return;
+ const v=PIN.buf;await new Promise(r=>setTimeout(r,120));
+ if(PIN.mode==='set'){if(!PIN.first){PIN.first=v;PIN.buf='';pinDraw();return}if(PIN.first!==v){PIN.first='';PIN.buf='';pinBad(L('The PINs didn’t match – try again','Los PIN no coinciden, inténtalo otra vez'));return}try{localStorage.setItem(PIN_KEY,await pinHash(v))}catch(e){}pinHide();toast(L('PIN set 🔒','PIN guardado 🔒'));if(tab==='settings')rerender();return}
+ const ok=(await pinHash(v))===pinGet();if(!ok){PIN.buf='';pinBad(L('Wrong PIN','PIN incorrecto'));return}
+ if(PIN.mode==='off'){try{localStorage.removeItem(PIN_KEY)}catch(e){}toast(L('Lock turned off','Bloqueo quitado'));pinHide();if(tab==='settings')rerender();return}
+ pinHide()}
+function pinBad(m){const l=$('lock');pinDraw(m);l.classList.remove('shake');void l.offsetWidth;l.classList.add('shake');if(navigator.vibrate)try{navigator.vibrate(120)}catch(e){}}
+$('lock').addEventListener('click',e=>{const b=e.target.closest('[data-pin]');if(b)pinKey(b.dataset.pin)});
+addEventListener('keydown',e=>{if($('lock').classList.contains('hidden'))return;if(/^[0-9]$/.test(e.key))pinKey(+e.key);else if(e.key==='Backspace')pinKey('⌫')});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)PIN.hidAt=Date.now();else if(pinGet()&&PIN.hidAt&&Date.now()-PIN.hidAt>60000&&$('lock').classList.contains('hidden'))pinShow('unlock')});
+if(pinGet())pinShow('unlock');
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 </script>
 <script>if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+
+
+
+<script id="bkr-js">window.BKR={id:'sasha',keys:['sasha-app-v1'],color:'#8e3b8f',bg:'var(--card,#fff)',ink:'var(--ink,#111)',target:'[data-act="backup"]',es:function(){return LANG==='es'},go:function(){goTo('settings','')}};
+/* Backup reminder: nudges when data hasn't been backed up for 14 days */
+(function(){var C=window.BKR;if(!C)return;var P='bkr-'+C.id+'-',now=Date.now(),D=864e5;
+function g(k){try{return localStorage.getItem(P+k)}catch(e){return null}}function s(k,v){try{localStorage.setItem(P+k,v)}catch(e){}}
+if(!g('first'))s('first',now);
+function mark(){s('last',Date.now());var b=document.getElementById('bkr');if(b)b.remove()}
+window.bkrMark=mark;
+try{var oc=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){try{if(this.download&&/backup|copia|\.json$/i.test(this.download))mark()}catch(e){}return oc.apply(this,arguments)}}catch(e){}
+try{if(navigator.clipboard&&navigator.clipboard.writeText){var ow=navigator.clipboard.writeText.bind(navigator.clipboard);navigator.clipboard.writeText=function(t){try{if(typeof t==='string'&&t.length>400&&/^\s*[\[{]/.test(t))mark()}catch(e){}return ow(t)}}}catch(e){}
+try{if(navigator.share){var os=navigator.share.bind(navigator);navigator.share=function(o){try{if(o&&o.files&&[].some.call(o.files,function(f){return/\.json$|backup|copia/i.test(f.name)}))mark()}catch(e){}return os(o)}}}catch(e){}
+function size(){var n=0;try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(C.keys.some(function(p){return k.indexOf(p)===0}))n+=(localStorage.getItem(k)||'').length}}catch(e){}return n}
+function es(){try{return C.es&&C.es()}catch(e){return false}}
+function show(){var last=+g('last')||0,first=+g('first')||now,snooze=+g('snooze')||0,day=new Date().toDateString();
+ if(size()<(C.min||2500))return;if(Date.now()<snooze)return;if(g('shown')===day)return;
+ var age=last?Math.floor((Date.now()-last)/D):null;if(last&&age<14)return;if(!last&&Date.now()-first<7*D)return;
+ s('shown',day);var E=es(),b=document.createElement('div');b.id='bkr';b.setAttribute('role','status');
+ b.innerHTML='<div style="font-size:26px;line-height:1">💾</div><div style="flex:1;min-width:0"><b style="display:block;font-size:15px">'+(E?(last?'Tu última copia fue hace '+age+' días':'Aún no has hecho una copia'):(last?'Last backup was '+age+' days ago':'You haven’t made a backup yet'))+'</b><span style="font-size:13px;opacity:.8">'+(E?'Tus datos solo están en este móvil. Si lo pierdes, se pierden.':'Your data is only on this phone. If it’s lost or reset, so is your data.')+'</span><div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-bkr="go" style="flex:1;min-height:40px;border:0;border-radius:10px;background:'+(C.color||'#2563eb')+';color:#fff;font:600 14px system-ui,sans-serif">'+(E?'Hacer copia':'Back up now')+'</button><button type="button" data-bkr="later" style="flex:none;min-height:40px;padding:0 14px;border:1px solid rgba(128,128,128,.4);border-radius:10px;background:transparent;color:inherit;font:14px system-ui,sans-serif">'+(E?'Luego':'Later')+'</button></div></div>';
+ b.style.cssText='position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:9998;display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:16px;background:'+(C.bg||'#fff')+';color:'+(C.ink||'#111')+';box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:520px;margin:0 auto;font-family:system-ui,sans-serif';
+ b.addEventListener('click',function(e){var t=e.target.closest('[data-bkr]');if(!t)return;e.stopPropagation();if(t.dataset.bkr==='later'){s('snooze',Date.now()+7*D);b.remove();return}b.remove();try{C.go()}catch(x){}setTimeout(function(){var h=(C.target&&document.querySelector(C.target))||[].slice.call(document.querySelectorAll('h2,h3,summary')).filter(function(e){return/back ?up|copia/i.test(e.textContent)&&e.offsetParent!==null})[0];if(h){var d=h.closest('details');if(d)d.open=true;var c=h.closest('section,.card,details')||h;c.scrollIntoView({block:'center',behavior:'smooth'});c.style.transition='box-shadow .3s';c.style.boxShadow='0 0 0 3px '+(C.color||'#2563eb');setTimeout(function(){c.style.boxShadow=''},2500)}},400)});
+ document.body.appendChild(b)}
+setTimeout(show,2500);
+})();
+</script>
 </body></html>
